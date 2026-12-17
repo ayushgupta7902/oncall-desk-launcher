@@ -11,7 +11,13 @@
   @media (prefers-color-scheme: dark) { :root { --bg: #12141b; --fg: #e8eaf1; --muted: #a3a9ba; --accent: #8c9dff; } }
   body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; box-sizing: border-box; }
-  main { max-width: 440px; text-align: center; }
+  main { max-width: 560px; width: 100%; text-align: center; }
+  #preview { text-align: left; margin: 0 0 16px; }
+  #preview dt { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin-top: 10px; }
+  #preview dd { margin: 4px 0 0; }
+  #preview pre { margin: 0; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); border-radius: 8px;
+                 white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; font: 13px/1.45 ui-monospace, Menlo, monospace; }
+  .warn { color: var(--fg); }
   h1 { font-size: 18px; margin: 0 0 6px; }
   p { margin: 0 0 14px; color: var(--muted); }
   a.btn { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; padding: 9px 16px; border-radius: 8px; font-weight: 600; }
@@ -21,7 +27,8 @@
 <body>
 <main>
   <h1 id="title">Opening Claude Code…</h1>
-  <p id="msg">If your browser asks, choose <b>Open Claude</b>. Tick “Always allow” to skip this next time.</p>
+  <p id="msg">If your browser asks, choose <b>Open Claude</b>.</p>
+  <dl id="preview" hidden></dl>
   <p><a class="btn" id="go" href="#" hidden>Open Claude Code</a></p>
   <p id="after" hidden>You can close this tab.</p>
 </main>
@@ -34,19 +41,50 @@
     try { history.replaceState(null, "", location.pathname); } catch (e) {}
     var link = "";
     try { link = decodeURIComponent(raw); } catch (e) {}
-    // Only Claude Code links: a new session with a prefilled prompt, or reopening a session.
-    var ok = /^claude:\/\/code\/new\?/.test(link) || /^claude:\/\/code\/continue\?session=local_[A-Za-z0-9-]{1,64}$/.test(link);
+    // Only Claude Code links: reopening one of your own sessions, or a new session with a prefilled prompt.
+    var isContinue = /^claude:\/\/code\/continue\?session=local_[A-Za-z0-9-]{1,64}$/.test(link);
+    var isNew = /^claude:\/\/code\/new\?/.test(link);
     var title = document.getElementById("title"), msg = document.getElementById("msg");
     var go = document.getElementById("go"), after = document.getElementById("after");
-    if (!ok) {
+    var preview = document.getElementById("preview");
+    if (!isContinue && !isNew) {
       title.textContent = "Nothing to open";
       msg.textContent = "Open this page from the on-call desk's “Open in Claude Code” or “Resume RCA” button.";
       return;
     }
     go.href = link;
     go.hidden = false;
-    location.href = link;
-    setTimeout(function () { after.hidden = false; }, 1200);
+    go.addEventListener("click", function () { setTimeout(function () { after.hidden = false; }, 1200); });
+
+    if (isContinue) {
+      // Reopens a session that already exists on this computer and carries no prompt: safe to open straight away.
+      location.href = link;
+      setTimeout(function () { after.hidden = false; }, 1200);
+      return;
+    }
+
+    // A new session carries a prompt that anyone could have written into this link, so show it and wait for a click.
+    title.textContent = "Check before opening";
+    msg.className = "warn";
+    msg.textContent = "This starts Claude Code on this computer with the prompt below, using your own access. " +
+      "Open it only if you clicked a button on the on-call desk and this is what you expect.";
+    var params = new URLSearchParams(link.slice(link.indexOf("?") + 1));
+    var shown = 0;
+    params.forEach(function (value, key) {
+      var dt = document.createElement("dt"), dd = document.createElement("dd"), pre = document.createElement("pre");
+      dt.textContent = key;
+      pre.textContent = value;   // textContent only: nothing from the link is ever parsed as HTML
+      dd.appendChild(pre);
+      preview.appendChild(dt);
+      preview.appendChild(dd);
+      shown++;
+    });
+    if (!shown) {
+      var dt0 = document.createElement("dt");
+      dt0.textContent = "No prompt";
+      preview.appendChild(dt0);
+    }
+    preview.hidden = false;
   })();
 </script>
 </body>
